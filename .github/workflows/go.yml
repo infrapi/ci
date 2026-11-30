@@ -17,6 +17,12 @@
 # GPG_FINGERPRINT, for the project's `signs:`: a Terraform provider's
 # SHA256SUMS, signed for the registries.
 #
+# With terraform-provider, an API's project that has its OpenTofu/Terraform
+# provider (infrapi-cli app generate --terraform): the release runs
+# GoReleaser a second time, with .goreleaser.terraform.yaml, appending the
+# provider's zips, its signed SHA256SUMS and its manifest to the release;
+# the GPG key is imported as with gpg-sign.
+#
 #   jobs:
 #     go:
 #       uses: infrapi/ci/.github/workflows/go.yml@v1
@@ -86,6 +92,10 @@ on:
         description: the release imports the GPG key GPG_PRIVATE_KEY (PASSPHRASE) and sets GPG_FINGERPRINT, for the .goreleaser.yaml's signs
         type: boolean
         default: false
+      terraform-provider:
+        description: "the release also runs GoReleaser with .goreleaser.terraform.yaml, the project's OpenTofu/Terraform provider, signed with GPG_PRIVATE_KEY (gpg-sign implied)"
+        type: boolean
+        default: false
       notify-docs:
         description: "InfraPI's repositories: tell infrapi/docs and infrapi/.github after a release, a push to main changing docs/, or a manual run"
         type: boolean
@@ -101,10 +111,10 @@ on:
         description: the registry's password or token, when it is not ghcr.io
         required: false
       GPG_PRIVATE_KEY:
-        description: with gpg-sign, the ASCII-armored private key signing the release
+        description: with gpg-sign or terraform-provider, the ASCII-armored private key signing the release
         required: false
       PASSPHRASE:
-        description: with gpg-sign, its passphrase
+        description: with gpg-sign or terraform-provider, its passphrase
         required: false
       DOCS_APP_PRIVATE_KEY:
         description: with notify-docs, the private key of the GitHub App that may dispatch to infrapi/docs and infrapi/.github
@@ -182,6 +192,14 @@ jobs:
           version: ${{ inputs.goreleaser-version }}
           args: check
 
+      - name: Check the provider's release configuration
+        if: inputs.release != 'none' && inputs.goreleaser && inputs.terraform-provider
+        uses: goreleaser/goreleaser-action@v7
+        with:
+          distribution: goreleaser
+          version: ${{ inputs.goreleaser-version }}
+          args: check --config .goreleaser.terraform.yaml
+
   # release: tag, on a tag v<x.y.z>. The release jobs declare no
   # permissions: they get the caller's, contents: write, and packages:
   # write for an image. GitHub checks a job's requested permissions
@@ -227,7 +245,7 @@ jobs:
 
       - name: Import the GPG key
         id: gpg
-        if: inputs.gpg-sign
+        if: inputs.gpg-sign || inputs.terraform-provider
         uses: crazy-max/ghaction-import-gpg@v6
         with:
           gpg_private_key: ${{ secrets.GPG_PRIVATE_KEY }}
@@ -238,6 +256,18 @@ jobs:
           distribution: goreleaser
           version: ${{ inputs.goreleaser-version }}
           args: release --clean ${{ !inputs.docker && '--skip=docker' || '' }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GPG_FINGERPRINT: ${{ steps.gpg.outputs.fingerprint }}
+
+      # the provider, appended to the release the first run made
+      - name: Release the OpenTofu/Terraform provider
+        if: inputs.terraform-provider
+        uses: goreleaser/goreleaser-action@v7
+        with:
+          distribution: goreleaser
+          version: ${{ inputs.goreleaser-version }}
+          args: release --clean --config .goreleaser.terraform.yaml
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GPG_FINGERPRINT: ${{ steps.gpg.outputs.fingerprint }}
@@ -305,7 +335,7 @@ jobs:
 
       - name: Import the GPG key
         id: gpg
-        if: steps.semrel.outputs.version != '' && inputs.goreleaser && inputs.gpg-sign
+        if: steps.semrel.outputs.version != '' && inputs.goreleaser && (inputs.gpg-sign || inputs.terraform-provider)
         uses: crazy-max/ghaction-import-gpg@v6
         with:
           gpg_private_key: ${{ secrets.GPG_PRIVATE_KEY }}
@@ -319,6 +349,17 @@ jobs:
           distribution: goreleaser
           version: ${{ inputs.goreleaser-version }}
           args: release --clean ${{ !inputs.docker && '--skip=docker' || '' }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GPG_FINGERPRINT: ${{ steps.gpg.outputs.fingerprint }}
+
+      - name: Release the OpenTofu/Terraform provider
+        if: steps.semrel.outputs.version != '' && inputs.goreleaser && inputs.terraform-provider
+        uses: goreleaser/goreleaser-action@v7
+        with:
+          distribution: goreleaser
+          version: ${{ inputs.goreleaser-version }}
+          args: release --clean --config .goreleaser.terraform.yaml
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GPG_FINGERPRINT: ${{ steps.gpg.outputs.fingerprint }}

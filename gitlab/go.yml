@@ -13,7 +13,8 @@
 #
 # CI/CD variables it reads, when set: GOPRIVATE_TOKEN (the private modules;
 # CI_JOB_TOKEN otherwise), REGISTRY_USERNAME and REGISTRY_PASSWORD (a
-# registry other than the project's). See README.md.
+# registry other than the project's), GPG_PRIVATE_KEY and PASSPHRASE (with
+# terraform-provider: the key signing the provider). See README.md.
 spec:
   inputs:
     binary:
@@ -48,6 +49,10 @@ spec:
     goreleaser-image:
       description: GoReleaser's image
       default: docker.io/goreleaser/goreleaser:latest
+    terraform-provider:
+      description: the release also runs GoReleaser with .goreleaser.terraform.yaml, the project's OpenTofu/Terraform provider, signed with GPG_PRIVATE_KEY
+      type: boolean
+      default: false
 ---
 stages: [check, release]
 
@@ -128,12 +133,37 @@ build:
   before_script:
     - *go-private
 
+# the provider, appended to the release the first run made: its zips,
+# SHA256SUMS signed with GPG_PRIVATE_KEY (ASCII-armored, a variable or a
+# file variable) and PASSPHRASE, its manifest
+.terraform-provider:
+  script:
+    - |
+      if [ "$[[ inputs.terraform-provider ]]" = "true" ]; then
+        GNUPGHOME="$(mktemp -d)"
+        export GNUPGHOME
+        chmod 700 "$GNUPGHOME"
+        if [ -n "$PASSPHRASE" ]; then
+          printf '%s' "$PASSPHRASE" > "$GNUPGHOME/passphrase"
+          printf 'pinentry-mode loopback\npassphrase-file %s\n' "$GNUPGHOME/passphrase" > "$GNUPGHOME/gpg.conf"
+        fi
+        if [ -f "$GPG_PRIVATE_KEY" ]; then
+          gpg --batch --import "$GPG_PRIVATE_KEY"
+        else
+          printf '%s\n' "$GPG_PRIVATE_KEY" | gpg --batch --import
+        fi
+        GPG_FINGERPRINT="$(gpg --batch --with-colons --list-secret-keys | awk -F: '/^fpr:/ {print $10; exit}')"
+        export GPG_FINGERPRINT
+        goreleaser release --clean --config .goreleaser.terraform.yaml
+      fi
+
 release:
   extends: .release
   rules:
     - if: $CI_COMMIT_TAG =~ /^v/ && "$[[ inputs.docker ]]" != "true"
   script:
     - goreleaser release --clean --skip=docker
+    - !reference [.terraform-provider, script]
 
 # the image too, for linux/amd64 and linux/arm64, with buildx in docker:dind
 release-image:
@@ -156,3 +186,4 @@ release-image:
         echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
       fi
     - goreleaser release --clean
+    - !reference [.terraform-provider, script]

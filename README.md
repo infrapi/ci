@@ -56,13 +56,14 @@ jobs:
 | `registry` | `ghcr.io` | the image's registry |
 | `goreleaser-version` | `~> v2` | |
 | `gpg-sign` | `false` | the release imports the GPG key `GPG_PRIVATE_KEY` and gives GoReleaser its fingerprint, `GPG_FINGERPRINT`, for the `.goreleaser.yaml`'s `signs:` (a Terraform provider's `SHA256SUMS`) |
+| `terraform-provider` | `false` | an API's project with its OpenTofu/Terraform provider (`infrapi-cli app generate --terraform`): the release runs GoReleaser a second time, with `.goreleaser.terraform.yaml`, appending the provider's zips, their signed `SHA256SUMS` and its manifest; the GPG key is imported as with `gpg-sign` |
 | `notify-docs` | `false` | InfraPI's repositories: tell [infrapi/docs](https://github.com/infrapi/docs) and infrapi/.github after a release, a push to `main` changing `docs/`, or a manual run (`workflow_dispatch`) |
 
 | Secret | |
 |---|---|
 | `GOPRIVATE_TOKEN` | a token reading the private modules, with `goprivate` |
 | `REGISTRY_USERNAME`, `REGISTRY_PASSWORD` | the registry's credentials; for ghcr.io, the job's own token |
-| `GPG_PRIVATE_KEY`, `PASSPHRASE` | with `gpg-sign`: the ASCII-armored private key signing the release, and its passphrase |
+| `GPG_PRIVATE_KEY`, `PASSPHRASE` | with `gpg-sign` or `terraform-provider`: the ASCII-armored private key signing the release, and its passphrase |
 | `DOCS_APP_PRIVATE_KEY` | with `notify-docs`: the private key of the "InfraPI docs" GitHub App (Contents read and write on infrapi/docs and infrapi/.github), whose id is the org variable `DOCS_APP_ID` |
 
 | Output | |
@@ -130,11 +131,13 @@ include:
 | `docker` | `false` | the release builds and pushes the image too, in `docker:dind` |
 | `registry` | the project's | the image's registry |
 | `goreleaser-image` | `docker.io/goreleaser/goreleaser:latest` | |
+| `terraform-provider` | `false` | the release also runs GoReleaser with `.goreleaser.terraform.yaml`, the project's OpenTofu/Terraform provider, signed |
 
 | CI/CD variable | |
 |---|---|
 | `GOPRIVATE_TOKEN` | a token reading the private modules; `CI_JOB_TOKEN` when unset |
 | `REGISTRY_USERNAME`, `REGISTRY_PASSWORD` | with `registry`: its credentials |
+| `GPG_PRIVATE_KEY`, `PASSPHRASE` | with `terraform-provider`: the ASCII-armored private key signing the provider's `SHA256SUMS` (a variable, or a file variable), and its passphrase; masked and protected |
 
 The release is published to the project's GitLab release with the job's token: the
 project's `.goreleaser.yaml` has `gitlab_urls` with `use_job_token: true`, and its image
