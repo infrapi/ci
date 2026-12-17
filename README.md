@@ -2,7 +2,7 @@
 
 The CI of a Go project, to import and configure, on GitHub Actions or GitLab
 CI: an API made with
-[`infrapi-cli app init`](https://infrapi.github.io/products/cli/docs/develop/develop-an-api/),
+[`infrapi-cli app init`](https://infrapi.io/products/cli/docs/develop/develop-an-api/),
 and InfraPI's own repositories (Kut, Kayra, infrapi-cli, Mergen, Ülgen).
 
 - **on a push, a pull or merge request:** gofmt, `go vet`, golangci-lint, gosec,
